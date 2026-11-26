@@ -1,3 +1,10 @@
 node_modules/
 files/
 .env
+# AI / agent scaffolding — local only, never versioned
+.agents/
+.claude/
+.crew/
+/AGENTS.md
+/skills-lock.json
+/ORIGINAL_REQUEST.md
