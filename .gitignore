@@ -8,3 +8,4 @@ files/
 /AGENTS.md
 /skills-lock.json
 /ORIGINAL_REQUEST.md
+.env.deploy

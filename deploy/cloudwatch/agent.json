@@ -1,0 +1,41 @@
+{
+  "agent": {
+    "metrics_collection_interval": 60,
+    "run_as_user": "root"
+  },
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          {
+            "file_path": "/var/log/nginx/borbolelala_access.log",
+            "log_group_name": "/borbolelala/nginx/access",
+            "log_stream_name": "{instance_id}",
+            "retention_in_days": 7,
+            "timestamp_format": "%d/%b/%Y:%H:%M:%S %z"
+          },
+          {
+            "file_path": "/var/log/nginx/borbolelala_error.log",
+            "log_group_name": "/borbolelala/nginx/error",
+            "log_stream_name": "{instance_id}",
+            "retention_in_days": 7,
+            "timestamp_format": "%Y/%m/%d %H:%M:%S"
+          }
+        ]
+      },
+      "journald": {
+        "collect_list": [
+          {
+            "log_group_name": "/borbolelala/api",
+            "log_stream_name": "{instance_id}",
+            "unit_names": [
+              "borbolelala-api.service"
+            ],
+            "retention_in_days": 7
+          }
+        ]
+      }
+    },
+    "force_flush_interval": 5
+  }
+}

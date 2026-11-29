@@ -1,0 +1,29 @@
+# =============================================================================
+# deploy/nginx/origin_verify.map — PLACEHOLDER fail-closed (versionado)
+# =============================================================================
+# Este arquivo NÃO contém segredo. Em produção ele é SOBRESCRITO pelo user-data
+# (T4) com o valor real lido do SSM Parameter Store SecureString
+# `/borbolelala/origin-verify` — o mesmo valor configurado como custom header
+# `X-Origin-Verify` no origin da distribuição CloudFront (T7).
+#
+# Sem valor válido, $origin_ok é sempre 0 e o nginx responde 444 em tudo:
+# falha fechada, nunca aberta. Se o user-data não rodar, o serviço fica
+# indisponível em vez de ficar exposto.
+#
+# Gerado em runtime (exemplo do user-data):
+#   install -m 0640 -o root -g root /dev/stdin \
+#     /etc/nginx/conf.d/origin_verify.map <<EOF
+#   map \$http_x_origin_verify \$origin_ok {
+#       default 0;
+#       "$(valor_vindo_do_ssm)" 1;
+#   }
+#   EOF
+#   nginx -t && systemctl reload nginx
+#
+# ATENÇÃO: mantenha a extensão .map. Se virar .conf, o auto-include
+# `conf.d/*.conf` do nginx.conf inclui o arquivo uma segunda vez e o nginx
+# falha com "duplicate map".
+# =============================================================================
+map $http_x_origin_verify $origin_ok {
+    default 0;
+}

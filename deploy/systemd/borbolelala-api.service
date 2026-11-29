@@ -1,0 +1,47 @@
+# deploy/systemd/borbolelala-api.service
+# Unit da API Borbolêlalá (Express + Node 20) — instalada em
+# /etc/systemd/system/borbolelala-api.service pelo user-data.
+#
+# Contrato de caminhos (não alterar sem atualizar deploy/ e scripts/):
+#   /opt/borbolelala/current        -> symlink para releases/<sha>
+#   /opt/borbolelala/releases/<sha> -> release imutável (tar extraído)
+#   /opt/borbolelala/.env           -> 0600 root:root, renderizado do SSM
+
+[Unit]
+Description=API Borbolêlalá (Express) — release em /opt/borbolelala/current
+Documentation=https://github.com/chrissperb/3P-1-frontend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=borbolelala
+Group=borbolelala
+WorkingDirectory=/opt/borbolelala/current
+Environment=NODE_ENV=production
+Environment=PORT=3000
+EnvironmentFile=/opt/borbolelala/.env
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+KillSignal=SIGTERM
+
+# Hardening básico (spec D-001 §Segurança)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/opt/borbolelala
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=borbolelala-api
+
+[Install]
+WantedBy=multi-user.target

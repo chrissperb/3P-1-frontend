@@ -5,6 +5,13 @@ A aplicação utiliza uma arquitetura clássica Client-Server:
 - **Frontend**: Aplicação Single Page Application (SPA) reativa construída com React, Vite e React Router. O design será mobile-first, lúdico e premium. Toda a estilização inline será migrada para o arquivo `frontend/src/index.css`.
 - **Backend**: API REST baseada em Node.js com Express e Mongoose (MongoDB). Fornece endpoints para autenticação, gerenciamento de estoque, checkout de vendas (PDV), cálculo de frete (proxy) e relatórios.
 
+### Deploy (dois alvos, um banco — D-002)
+- **GitHub Pages + Render**: fluxo atual mantido (`ci.yml`); front estático no Pages, API no Render.
+- **AWS (D-001)**: S3 + CloudFront + EC2 `us-east-2` (`pipeline.yml`), aditivo.
+- Os dois deploys usam o **mesmo Atlas M0**. Schema retrocompatível, `seed.js`
+  proibido, usuários de banco e `JWT_SECRET` separados. Allowlist preserva o Render.
+- T-005: as 3 rotas exigem token no código (`apenasAdmin` para criar usuário); falta deploy no Render e rotação da senha default do seed.
+
 ## Code Layout
 ```
 / (Backend Root)

@@ -1,0 +1,233 @@
+name: Pipeline — Borbolêlalá
+
+# PR: lint + testes + build, SEM credencial AWS.
+# main: os mesmos gates + deploy (S3/CloudFront + SSM) + smoke + rollback.
+# workflow_dispatch: republica o front a partir de um ref (rollback de front).
+#
+# CONTRATO DE VARIÁVEIS (Settings > Variables):
+#   CF_DOMAIN  domínio puro do CloudFront, SEM esquema (ex.: d111.cloudfront.net)
+#   API_URL    URL completa da API, COM /api (ex.: https://d111.cloudfront.net/api)
+#   SITE_BUCKET / ARTIFACT_BUCKET / CF_DIST_ID / INSTANCE_ID / AWS_REGION
+#   AWS_DEPLOY_ROLE_ARN
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "20"
+
+jobs:
+  lint:
+    name: Lint (frontend)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx eslint .
+
+  test-back:
+    name: Testes (backend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run test:coverage
+        env:
+          JWT_SECRET: "segredo-pipeline-ci"
+          NODE_ENV: "test"
+
+  test-front:
+    name: Testes (frontend)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx vitest run --coverage
+
+  build-front:
+    name: Build (frontend)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Build Vite
+        env:
+          # Em PR a URL é placeholder: o build não pode depender de recurso AWS.
+          VITE_API_URL: ${{ vars.API_URL || 'https://placeholder.invalid/api' }}
+        run: npx vite build
+      - name: Guarda de segredo no bundle
+        run: |
+          if grep -rEq "JWT_SECRET|MONGODB_URI|SUPER_FRETE_TOKEN" dist; then
+            echo "::error::segredo encontrado no bundle"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: frontend/dist
+          retention-days: 3
+
+  deploy:
+    name: Deploy (main)
+    needs: [lint, test-back, test-front, build-front]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: frontend/dist
+
+      - name: Conferir variáveis (CF_DOMAIN sem esquema, API_URL com /api)
+        env:
+          CF_DOMAIN: ${{ vars.CF_DOMAIN }}
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CF_DOMAIN:-}" ]; then
+            echo "::error::vars.CF_DOMAIN vazio (esperado domínio puro do CloudFront)"
+            exit 1
+          fi
+          case "$CF_DOMAIN" in
+            http://*|https://*)
+              echo "::error::vars.CF_DOMAIN deve ser o domínio puro, sem https:// (recebido: $CF_DOMAIN)"
+              exit 1
+              ;;
+          esac
+          case "${API_URL:-}" in
+            */api) : ;;
+            *)
+              echo "::error::vars.API_URL deve terminar em /api (recebido: ${API_URL:-<vazio>})"
+              exit 1
+              ;;
+          esac
+
+      - name: Configurar credenciais (OIDC, sem chave estática)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-${{ github.run_id }}
+
+      - name: Front → S3
+        env:
+          SITE_BUCKET: ${{ vars.SITE_BUCKET }}
+        run: |
+          set -euo pipefail
+          # Raiz/favicon: 1h. assets/* (hash no nome): 1 ano immutable.
+          # index.html: no-cache, para o deploy valer imediatamente.
+          aws s3 sync frontend/dist/ "s3://$SITE_BUCKET/" --delete \
+            --exclude "index.html" \
+            --exclude "assets/*" \
+            --cache-control "public,max-age=3600"
+          if [ -d frontend/dist/assets ]; then
+            aws s3 sync frontend/dist/assets/ "s3://$SITE_BUCKET/assets/" \
+              --cache-control "public,max-age=31536000,immutable"
+          fi
+          aws s3 cp frontend/dist/index.html "s3://$SITE_BUCKET/index.html" \
+            --cache-control "no-cache,no-store,must-revalidate"
+
+      - name: Invalidar CloudFront
+        env:
+          CF_DIST_ID: ${{ vars.CF_DIST_ID }}
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "$CF_DIST_ID" --paths "/*" >/dev/null
+
+      - name: API → EC2 (S3 + SSM)
+        id: api
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          SHA: ${{ github.sha }}
+        run: bash scripts/deploy.sh "$SHA"
+
+      - name: Smoke
+        id: smoke
+        env:
+          CF_DOMAIN: ${{ vars.CF_DOMAIN }}
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SMOKE_EMAIL:-}" ] || [ -z "${SMOKE_PASSWORD:-}" ]; then
+            echo "::error::SMOKE_EMAIL/SMOKE_PASSWORD ausentes — sem smoke não existe deploy verde"
+            exit 1
+          fi
+          set +e
+          bash scripts/smoke.sh "https://$CF_DOMAIN" "$SMOKE_EMAIL" "$SMOKE_PASSWORD"
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::smoke rc=$rc (2=inconclusivo, 1=falha) — go-live bloqueado"
+            exit "$rc"
+          fi
+
+      # Rollback só da API, e só quando o step da API falhou (não por front/smoke).
+      # Sem release anterior: warning e mantém a falha original visível.
+      - name: Rollback da API (somente se o step da API falhou)
+        if: failure() && steps.api.outcome == 'failure'
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+        run: |
+          set +e
+          OUT="$(bash scripts/rollback.sh 2>&1)"
+          rc=$?
+          set -e
+          printf '%s\n' "$OUT"
+          if [ "$rc" -eq 0 ]; then
+            exit 0
+          fi
+          if printf '%s' "$OUT" | grep -q 'nenhum release anterior'; then
+            echo "::warning::sem release anterior para rollback — mantendo a falha original do step de API"
+            exit 0
+          fi
+          echo "::error::rollback falhou (exit $rc) — a falha original do deploy está preservada no step de API"
+          exit "$rc"
