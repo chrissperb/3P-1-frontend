@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const UsuarioController = require('../controllers/UsuarioController');
+const { verificarToken, apenasAdmin } = require('../middlewares/authMiddleware');
 
 /**
 *@swagger
@@ -29,6 +30,6 @@ const UsuarioController = require('../controllers/UsuarioController');
 *         description: E-mail ou senha incorretos.
 */
 router.post('/login', UsuarioController.login);
-router.post('/usuarios', UsuarioController.registrar);
+router.post('/usuarios', verificarToken, apenasAdmin, UsuarioController.registrar);
 
 module.exports = router;

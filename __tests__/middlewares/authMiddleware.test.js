@@ -48,7 +48,7 @@ describe('Auth Middleware - Testes Unitários', () => {
 
             verificarToken(req, res, next);
 
-            expect(jwt.verify).toHaveBeenCalledWith('token-jwt-valido', 'segredo-teste');
+            expect(jwt.verify).toHaveBeenCalledWith('token-jwt-valido', 'segredo-teste', { algorithms: ['HS256'] });
             expect(req.usuario).toEqual(usuarioDecodificado);
             expect(next).toHaveBeenCalledTimes(1);
         });
