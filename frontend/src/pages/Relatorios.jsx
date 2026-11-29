@@ -23,6 +23,33 @@ const formatarDataInput = (data) => {
     return `${ano}-${mes}-${dia}`;
 };
 
+const obterDatasNoIntervalo = (inicioStr, fimStr, todosPedidos) => {
+    const datas = [];
+    if (!inicioStr || !fimStr) {
+        if (todosPedidos.length === 0) return [];
+        const datasPedidos = todosPedidos
+            .map(p => p.createdAt ? p.createdAt.substring(0, 10) : null)
+            .filter(Boolean);
+        if (datasPedidos.length === 0) return [];
+        datasPedidos.sort();
+        inicioStr = datasPedidos[0];
+        fimStr = datasPedidos[datasPedidos.length - 1];
+    }
+
+    let dataAtual = new Date(inicioStr + 'T00:00:00');
+    const dataFim = new Date(fimStr + 'T00:00:00');
+
+    if (isNaN(dataAtual) || isNaN(dataFim)) return [];
+
+    let count = 0;
+    while (dataAtual <= dataFim && count < 366) {
+        datas.push(formatarDataInput(dataAtual));
+        dataAtual.setDate(dataAtual.getDate() + 1);
+        count++;
+    }
+    return datas;
+};
+
 export default function Relatorios() {
     const [todosProdutos, setTodosProdutos] = useState([]);
     const [todosPedidos, setTodosPedidos] = useState([]);
@@ -335,35 +362,8 @@ export default function Relatorios() {
     }, [todosProdutos]);
 
     // Trend chart data
-    const obterDatasNoIntervalo = (inicioStr, fimStr) => {
-        const datas = [];
-        if (!inicioStr || !fimStr) {
-            if (todosPedidos.length === 0) return [];
-            const datasPedidos = todosPedidos
-                .map(p => p.createdAt ? p.createdAt.substring(0, 10) : null)
-                .filter(Boolean);
-            if (datasPedidos.length === 0) return [];
-            datasPedidos.sort();
-            inicioStr = datasPedidos[0];
-            fimStr = datasPedidos[datasPedidos.length - 1];
-        }
-
-        let dataAtual = new Date(inicioStr + 'T00:00:00');
-        const dataFim = new Date(fimStr + 'T00:00:00');
-
-        if (isNaN(dataAtual) || isNaN(dataFim)) return [];
-
-        let count = 0;
-        while (dataAtual <= dataFim && count < 366) {
-            datas.push(formatarDataInput(dataAtual));
-            dataAtual.setDate(dataAtual.getDate() + 1);
-            count++;
-        }
-        return datas;
-    };
-
     const dadosTendencia = useMemo(() => {
-        const datas = obterDatasNoIntervalo(dataInicial, dataFinal);
+        const datas = obterDatasNoIntervalo(dataInicial, dataFinal, todosPedidos);
 
         const faturamentoPorDia = {};
         datas.forEach(d => {

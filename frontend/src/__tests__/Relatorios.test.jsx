@@ -329,7 +329,7 @@ describe('Componente Relatorios - Testes de Dashboard', () => {
     });
 
     it('Deve gerenciar o estado do accordion via clique e teclado com atributos aria corretos e visibilidade', async () => {
-        const { container } = render(<BrowserRouter><Relatorios /></BrowserRouter>);
+        render(<BrowserRouter><Relatorios /></BrowserRouter>);
 
         await waitFor(() => {
             expect(screen.queryByText('A carregar histórico...')).not.toBeInTheDocument();
