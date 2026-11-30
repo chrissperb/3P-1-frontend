@@ -19,10 +19,10 @@ const { verificarToken, apenasAdmin } = require('../middlewares/authMiddleware')
 *             properties:
 *               email:
 *                 type: string
-*                 example: admin@borbolelala.com
+*                 example: admin@exemplo.invalid
 *               senha:
 *                 type: string
-*                 example: senhaSegura123
+*                 example: SenhaFicticia123
 *     responses:
 *       200:
 *         description: Login realizado com sucesso. Retorna o Token.

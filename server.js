@@ -48,7 +48,10 @@ const swaggerDocs = swaggerJsDoc(swaggerOptions);
 // 1. Middlewares
 app.use(cors());
 app.use(express.json());
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocs));
+// Docs só fora de produção: o spec já continha credencial real e é público.
+if (process.env.NODE_ENV !== 'production') {
+    app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocs));
+}
 
 // 2. Conexão com o MongoDB
 if (process.env.NODE_ENV !== 'test') {
