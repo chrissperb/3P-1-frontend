@@ -68,18 +68,15 @@ for amount in 20 60; do
  "ThresholdType":"ABSOLUTE_VALUE",
  "NotificationState":"ALARM"}
 JSON
-    # Não engolir erro: create -> (falhou) update -> (falhou) stderr + exit 1.
+    # Idempotência: DuplicateRecordException significa que o alerta já existe
+    # com esse threshold — não é falha. Qualquer outro erro aborta.
     if aws budgets create-notification --account-id "$ACCOUNT_ID" \
             --budget-name "$BUDGET_NAME" \
             --notification "file://$TMP/notif.json" \
             --subscribers "$SUBS" >/dev/null 2>"$TMP/notif.err"; then
         log "    alerta US\$ $amount criado"
-    elif aws budgets update-notification --account-id "$ACCOUNT_ID" \
-            --budget-name "$BUDGET_NAME" \
-            --old-threshold "$amount" \
-            --new-notification "file://$TMP/notif.json" \
-            --subscribers "$SUBS" >/dev/null 2>"$TMP/notif.err"; then
-        log "    alerta US\$ $amount atualizado (já existia)"
+    elif grep -qE 'DuplicateRecordException|already exists' "$TMP/notif.err"; then
+        log "    alerta US\$ $amount já existe (idempotente)"
     else
         printf '[50-budget][ERRO] alerta US$ %s recusado pela API:\n' "$amount" >&2
         cat "$TMP/notif.err" >&2
@@ -92,14 +89,19 @@ if [ -z "$INSTANCE_ID" ]; then
     warn "INSTANCE_ID vazio — ação automática não criada; use scripts/aws/killswitch.sh"
 else
     ROLE="borbolelala-budget-action-role"
-    if ! aws iam get-role --role-name "$ROLE" >/dev/null 2>&1; then
-        cat > "$TMP/trust.json" <<'JSON'
+    cat > "$TMP/trust.json" <<'JSON'
 {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
- "Principal":{"Service":"budgets.amazonaws.com"},"Action":"sts:AssumeRole"}]}
+ "Principal":{"Service":["budgets.amazonaws.com",
+ "actions.budgets.amazonaws.com"]},"Action":"sts:AssumeRole"}]}
 JSON
+    if ! aws iam get-role --role-name "$ROLE" >/dev/null 2>&1; then
         aws iam create-role --role-name "$ROLE" \
             --assume-role-policy-document "file://$TMP/trust.json" >/dev/null
     fi
+    # A API de Budget Action exige os DOIS principals no trust, mesmo quando
+    # a role já existe (create-notification sozinho não basta).
+    aws iam update-assume-role-policy --role-name "$ROLE" \
+        --policy-document "file://$TMP/trust.json" >/dev/null
     # A ação RUN_SSM_DOCUMENTS/STOP_EC2_INSTANCES executa o automation
     # AWS-StopEC2Instance COM ESTA role. Sem ec2:StopInstances (e
     # ec2:DescribeInstances) a ação falha no gatilho de US$ 80.
@@ -122,7 +124,7 @@ JSON
 JSON
     # Idempotência: consulta a ação antes de criar. Se existir, atualiza pelo
     # ActionId (2ª execução não aborta nem duplica).
-    ACTION_ID="$(aws budgets list-budget-actions-for-budget \
+    ACTION_ID="$(aws budgets describe-budget-actions-for-budget \
         --account-id "$ACCOUNT_ID" --budget-name "$BUDGET_NAME" \
         --query 'Actions[?ActionType==`RUN_SSM_DOCUMENTS`].ActionId | [0]' \
         --output text 2>/dev/null || true)"
