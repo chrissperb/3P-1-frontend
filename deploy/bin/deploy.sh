@@ -115,8 +115,6 @@ render_env() {
     umask 077
     tmp="$(mktemp "$APP_HOME/.env.XXXXXX")"
     {
-        printf 'NODE_ENV=production\n'
-        printf 'PORT=3000\n'
         for key in $PARAM_KEYS; do
             value="$(aws ssm get-parameter \
                 --name "$SSM_PREFIX/$key" --with-decryption \
@@ -153,12 +151,10 @@ log "pré-flight em :3001"
 systemd-run --unit="$PREFLIGHT_UNIT" --collect \
     --property=Type=simple \
     --property="EnvironmentFile=$ENV_FILE" \
-    --property=Environment=PORT=3001 \
-    --property=Environment=NODE_ENV=production \
     --property="WorkingDirectory=$RELEASE" \
     --property=User=borbolelala \
     --property=Group=borbolelala \
-    /usr/bin/node server.js >/dev/null
+    /usr/bin/env PORT=3001 NODE_ENV=production /usr/bin/node server.js >/dev/null
 
 PREFLIGHT_OK=0
 for _ in $(seq 1 20); do
@@ -168,9 +164,15 @@ for _ in $(seq 1 20); do
     fi
     sleep 3
 done
+if [ "$PREFLIGHT_OK" -ne 1 ]; then
+    log "pré-flight falhou; journal $PREFLIGHT_UNIT (tail 80):"
+    journalctl -u "$PREFLIGHT_UNIT" -n 80 --no-pager >&2 || true
+    cleanup_preflight
+    trap - EXIT
+    die "pré-flight em :3001 falhou (release não foi aplicado)"
+fi
 cleanup_preflight
 trap - EXIT
-[ "$PREFLIGHT_OK" -eq 1 ] || die "pré-flight em :3001 falhou (release não foi aplicado)"
 
 # ---------------------------------------------------------------------------
 # 5-6. Troca atômica do symlink + restart + health, com auto-revert

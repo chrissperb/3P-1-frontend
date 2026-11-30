@@ -133,6 +133,15 @@ cat > "$POLICY" <<JSON
       "Resource": "*"
     },
     {
+      "Sid": "DeployDocument",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": [
+        "arn:aws:ssm:$REGION::document/AWS-RunShellScript",
+        "arn:aws:ssm:$REGION:*:document/AWS-RunShellScript"
+      ]
+    },
+    {
       "Sid": "DeployCommand",
       "Effect": "Allow",
       "Action": "ssm:SendCommand",

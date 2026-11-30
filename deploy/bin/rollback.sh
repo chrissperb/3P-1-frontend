@@ -27,6 +27,17 @@ health_ok() {
     curl -fsS --max-time 3 "$HEALTH_URL" 2>/dev/null | grep -q '"online"'
 }
 
+wait_health() {
+    local tentativas="${1:-10}" i
+    for i in $(seq 1 "$tentativas"); do
+        if health_ok; then
+            return 0
+        fi
+        sleep 3
+    done
+    return 1
+}
+
 CURRENT_TARGET="$(readlink -f "$CURRENT" 2>/dev/null || true)"
 
 if [ "$#" -ge 1 ] && [ -n "${1:-}" ]; then
@@ -40,7 +51,12 @@ else
         TARGET="$dir"
         break
     done < <(ls -1dt "$RELEASES"/*/ 2>/dev/null | sed 's:/$::')
-    [ -n "$TARGET" ] || die "nenhum release anterior disponível para rollback"
+fi
+
+[ -n "$TARGET" ] || die "nenhum release anterior utilizável para rollback"
+[ -d "$TARGET" ] || die "release alvo não utilizável: $TARGET"
+if [ -n "$CURRENT_TARGET" ] && [ "$TARGET" = "$CURRENT_TARGET" ]; then
+    die "rollback recusado: alvo $(basename "$TARGET") já é o release atual"
 fi
 
 log "rollback: $CURRENT_TARGET -> $TARGET"
@@ -48,9 +64,8 @@ ln -sfn "$TARGET" "$APP_HOME/current.new"
 mv -Tf "$APP_HOME/current.new" "$CURRENT"
 systemctl restart borbolelala-api
 
-if health_ok; then
+if wait_health 10; then
     log "rollback concluído; API saudável em $(basename "$TARGET")"
 else
-    warn "API não respondeu ao health check após o rollback"
-    exit 1
+    die "API não respondeu ao health check após rollback para $(basename "$TARGET")"
 fi
