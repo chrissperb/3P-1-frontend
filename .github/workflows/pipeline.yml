@@ -24,6 +24,58 @@ env:
   NODE_VERSION: "20"
 
 jobs:
+  vars-check:
+    name: Contrato de vars/secrets (main)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validar 8 variables e 2 secrets antes do deploy
+        env:
+          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          SITE_BUCKET: ${{ vars.SITE_BUCKET }}
+          ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+          CF_DIST_ID: ${{ vars.CF_DIST_ID }}
+          CF_DOMAIN: ${{ vars.CF_DOMAIN }}
+          API_URL: ${{ vars.API_URL }}
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+        run: |
+          set -u
+          missing=""
+          for pair in \
+            "AWS_DEPLOY_ROLE_ARN=$AWS_DEPLOY_ROLE_ARN" \
+            "AWS_REGION=$AWS_REGION" \
+            "SITE_BUCKET=$SITE_BUCKET" \
+            "ARTIFACT_BUCKET=$ARTIFACT_BUCKET" \
+            "CF_DIST_ID=$CF_DIST_ID" \
+            "CF_DOMAIN=$CF_DOMAIN" \
+            "API_URL=$API_URL" \
+            "INSTANCE_ID=$INSTANCE_ID" \
+            "SMOKE_EMAIL=$SMOKE_EMAIL" \
+            "SMOKE_PASSWORD=$SMOKE_PASSWORD"; do
+            key="${pair%%=*}"
+            val="${pair#*=}"
+            [ -n "$val" ] || missing="$missing $key"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Faltam no repositorio (Settings > Secrets and variables > Actions):$missing"
+            exit 1
+          fi
+          echo "contrato de vars/secrets completo"
+
+  lock-check:
+    name: Lockfiles (npm@10 dry-run)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Conferir lockfiles sem tocar node_modules
+        run: bash scripts/check-npm-lock.sh
+
   lint:
     name: Lint (frontend)
     runs-on: ubuntu-latest
@@ -104,7 +156,7 @@ jobs:
 
   deploy:
     name: Deploy (main)
-    needs: [lint, test-back, test-front, build-front]
+    needs: [lint, test-back, test-front, build-front, lock-check, vars-check]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
