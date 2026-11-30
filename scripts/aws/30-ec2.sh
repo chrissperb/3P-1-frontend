@@ -32,6 +32,10 @@ SG_NAME="borbolelala-api-sg"
 INSTANCE_NAME="borbolelala-api"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
+# --- gates estáticos (antes de qualquer chamada mutante) --------------------
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+bash "$ROOT_DIR/scripts/aws/05-static-check.sh" || die "gate estático falhou"
+
 # --- pré-requisitos ---------------------------------------------------------
 aws s3api head-bucket --bucket "$ARTIFACT_BUCKET" >/dev/null 2>&1 \
     || die "bucket $ARTIFACT_BUCKET não existe — rode 20-storage-cdn.sh primeiro"

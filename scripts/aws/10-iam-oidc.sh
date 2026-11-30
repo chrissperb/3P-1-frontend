@@ -169,7 +169,7 @@ if aws iam get-role --role-name "$INSTANCE_ROLE" >/dev/null 2>&1; then
 else
     aws iam create-role --role-name "$INSTANCE_ROLE" \
         --assume-role-policy-document "file://$INSTANCE_TRUST" \
-        --description "Runtime EC2 da API Borbolêlalá" >/dev/null
+        --description "Runtime EC2 da API Borbolelala" >/dev/null
     log "    role criada: $INSTANCE_ROLE"
 fi
 aws iam attach-role-policy --role-name "$INSTANCE_ROLE" \
