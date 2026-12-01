@@ -9,3 +9,6 @@ files/
 /skills-lock.json
 /ORIGINAL_REQUEST.md
 .env.deploy
+
+__pycache__/
+*.pyc
