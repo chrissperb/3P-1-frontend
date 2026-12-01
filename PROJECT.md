@@ -52,6 +52,7 @@ A aplicação utiliza uma arquitetura clássica Client-Server:
 | M15 | Validação, Build e Auditoria | Executar todos os testes, rodar build de produção e passar na auditoria forense | M14 | DONE: 98 tests pass, build is clean, Forensic Audit verdict is CLEAN |
 | M16 | Busca em Tempo Real | Adicionar barra de busca Glassmorphism e lógica de busca em tempo real na página de relatórios | M15 | DONE: Real-time search field with Glassmorphism implemented and responsive |
 | M17 | Testes e Auditoria da Busca | Escrever testes unitários para a busca em Relatorios.test.jsx, verificar testes e passar na auditoria forense | M16 | DONE: 39 tests passed, Vite build successful, Forensic Audit CLEAN |
+| M18 | Go-live AWS (D-001) + hardening F1 | Pipeline AWS, EC2+CF+S3+SSM, budgets/kill switch, correção F1 swagger/credencial, rotação admin, deploy verde | M17 | DONE: run 46539828859 attempt 2 success (5dea9be); EC2 /api-docs 404; Render T-005 OK; budget STANDBY; fechamento por D-010 (override humano, Sofia indisponível) |
 
 
 ## Interface Contracts
